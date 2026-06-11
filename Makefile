@@ -29,11 +29,22 @@ override LDFLAGS  += -lcudart
 COMPUTE      ?= 75
 CUDA_VERSION ?= 11.8.0
 IMAGE_DISTRO ?= ubi8
+COMPUTE_ARCHES := $(strip $(COMPUTE))
+COMPUTE_WORDS  := $(words $(COMPUTE_ARCHES))
+COMPUTE_LAST   = $(word $(COMPUTE_WORDS),$(COMPUTE_ARCHES))
+normalize_compute = $(subst .,,$(1))
+gencode_for_compute = -gencode=arch=compute_$(call normalize_compute,$(1)),code=sm_$(call normalize_compute,$(1))
+ptx_for_compute = -gencode=arch=compute_$(call normalize_compute,$(1)),code=compute_$(call normalize_compute,$(1))
 
 override NVCCFLAGS ?=
 override NVCCFLAGS += -I${CUDAPATH}/include
-ifneq ($(strip $(COMPUTE)),)
-override NVCCFLAGS += -arch=compute_$(subst .,,${COMPUTE})
+ifneq ($(COMPUTE_ARCHES),)
+ifeq ($(COMPUTE_WORDS),1)
+override NVCCFLAGS += -arch=compute_$(call normalize_compute,$(COMPUTE_ARCHES))
+else
+override NVCCFLAGS += $(foreach arch,$(COMPUTE_ARCHES),$(call gencode_for_compute,$(arch)))
+override NVCCFLAGS += $(call ptx_for_compute,$(COMPUTE_LAST))
+endif
 endif
 
 IMAGE_NAME ?= gpu-burn

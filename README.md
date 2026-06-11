@@ -22,6 +22,26 @@ You can pass build arguments to specify the CUDA version, the compute capability
 ```plain
 docker build --build-arg CUDA_VERSION=13.0.0 --build-arg COMPUTE=75 --build-arg IMAGE_DISTRO=ubi8 -t gpu-burn .
 ```
+
+To build one image for multiple GPU generations, pass a space-separated
+`COMPUTE` list.  This builds a fat binary containing SASS for each listed
+architecture and PTX for the final listed architecture:
+
+```plain
+docker build --build-arg CUDA_VERSION=13.0.0 --build-arg COMPUTE="75 80 86 89 90" --build-arg IMAGE_DISTRO=ubi8 -t gpu-burn:cuda13-multi .
+```
+
+The container entrypoint can also read runtime options from environment
+variables, which makes it convenient to run GPU Burn from a Kubernetes
+ConfigMap:
+
+```plain
+docker run --rm --gpus all -e GPU_BURN_MEMORY=90% -e GPU_BURN_DURATION=300 gpu-burn:cuda13-multi
+```
+
+See [docs/kubernetes.md](docs/kubernetes.md) for the full build and Kubernetes
+Job runbook.
+
 ## Binary packages
 
 <https://repology.org/project/gpu-burn/versions>
@@ -41,11 +61,16 @@ To override this with a different value:
 
 `make COMPUTE=<compute capability value>`
 
+Multiple compute capability values can be passed as a space-separated list:
+
+`make COMPUTE="75 80 86 89 90"`
+
 `COMPUTE` selects a single virtual architecture for the default `-arch`
-flag.  For a fat binary targeting multiple architectures, or to opt into
-architecture-conditional (`sm_90a`) or family-specific (`compute_100f`)
-features, set `COMPUTE=` to suppress the default and drive the build
-entirely from `-gencode` flags via `NVCCFLAGS`:
+flag when one value is supplied.  When multiple values are supplied, it emits
+`-gencode` flags for each `sm_XX` target and PTX for the final listed
+architecture. For architecture-conditional (`sm_90a`) or family-specific
+(`compute_100f`) features, set `COMPUTE=` to suppress the default and drive
+the build entirely from `-gencode` flags via `NVCCFLAGS`:
 
 `make COMPUTE= NVCCFLAGS='-gencode=arch=compute_86,code=sm_86 -gencode=arch=compute_90,code=sm_90'`
 

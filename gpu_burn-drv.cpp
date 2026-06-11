@@ -493,6 +493,13 @@ void listenClients(std::vector<int> clientFd, std::vector<pid_t> clientPid,
     int changeCount;
     float nextReport = 10.0f;
     bool childReport = false;
+    // When stdout is a terminal, the live progress line is redrawn in place
+    // with a leading carriage return.  When it is a pipe or file (e.g. the
+    // container stdout captured by Kubernetes/CRI), carriage-return-only output
+    // is buffered by the runtime as one unterminated "partial line" until a
+    // newline arrives, so logs appear in delayed bursts.  Emit a newline per
+    // update instead so each progress sample streams immediately.
+    const bool stdoutIsTty = isatty(fileno(stdout));
     while (
         (changeCount = select(maxHandle + 1, &waitHandles, NULL, NULL, NULL))) {
         size_t thisTime = time(0);
@@ -549,7 +556,7 @@ void listenClients(std::vector<int> clientFd, std::vector<pid_t> clientPid,
             float elapsed =
                 fminf((float)(thisTime - startTime) / (float)runTime * 100.0f,
                       100.0f);
-            printf("\r%.1f%%  ", elapsed);
+            printf(stdoutIsTty ? "\r%.1f%%  " : "%.1f%%  ", elapsed);
             printf("proc'd: ");
             for (size_t i = 0; i < clientCalcs.size(); ++i) {
                 printf("%d (%.0f Gflop/s) ", clientCalcs.at(i),
@@ -577,6 +584,9 @@ void listenClients(std::vector<int> clientFd, std::vector<pid_t> clientPid,
                     printf("- ");
             }
 
+            if (!stdoutIsTty)
+                printf("\n");
+
             fflush(stdout);
 
             for (size_t i = 0; i < clientErrors.size(); ++i)
@@ -585,6 +595,17 @@ void listenClients(std::vector<int> clientFd, std::vector<pid_t> clientPid,
 
             if (nextReport < elapsed) {
                 nextReport = elapsed + 10.0f;
+                printf("\n\tPerformance summary at %.1f%%:\n", elapsed);
+                for (size_t i = 0; i < clientCalcs.size(); ++i) {
+                    printf("\tGPU %zu: proc'd %d (%.0f Gflop/s), errors: %d, "
+                           "temp: ",
+                           i, clientCalcs.at(i), clientGflops.at(i),
+                           clientErrors.at(i));
+                    if (clientTemp.at(i) != 0)
+                        printf("%d C\n", clientTemp.at(i));
+                    else
+                        printf("--\n");
+                }
                 printf("\n\tSummary at:   ");
                 fflush(stdout);
                 system("date"); // Printing a date
@@ -661,7 +682,9 @@ void listenClients(std::vector<int> clientFd, std::vector<pid_t> clientPid,
 
     printf("\nTested %d GPUs:\n", (int)clientPid.size());
     for (size_t i = 0; i < clientPid.size(); ++i)
-        printf("\tGPU %d: %s\n", (int)i, clientFaulty.at(i) ? "FAULTY" : "OK");
+        printf("\tGPU %d: %s, proc'd: %d, last: %.0f Gflop/s\n", (int)i,
+               clientFaulty.at(i) ? "FAULTY" : "OK", clientCalcs.at(i),
+               clientGflops.at(i));
 }
 
 template <class T>

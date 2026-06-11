@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-burn-config
+  namespace: gpu-burn
+data:
+  CUDA_VERSION: "13.0.0"
+  COMPUTE: "75 80 86 89 90"
+  GPU_BURN_MEMORY: "90%"
+  GPU_BURN_DURATION: "60"
+  GPU_BURN_DOUBLES: "false"
+  GPU_BURN_TENSOR_CORES: "false"
+  GPU_BURN_LIST_GPUS: "false"
+  GPU_BURN_GPU_INDEX: ""
